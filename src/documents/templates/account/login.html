@@ -35,6 +35,14 @@
         <div class="d-grid mt-3">
             <button class="btn btn-lg btn-primary" type="submit">{% translate "Sign in" %}</button>
         </div>
+        <div class="d-grid mt-2">
+            <button type="button" class="btn btn-outline-secondary" form="mfa_login" id="passkey_login" hidden>
+                {% translate "Sign in with a passkey" %}
+            </button>
+        </div>
+        <div id="passkey-error" class="alert alert-danger mt-3" role="alert" hidden>
+            {% translate "Passkey sign-in failed or was cancelled. Try again or use your password." %}
+        </div>
         {% if EMAIL_ENABLED %}
             <div class="d-grid mt-3">
               <a class="btn btn-link" href="{% url 'account_reset_password' %}">{% translate "Forgot your password?" %}</a>
@@ -44,6 +52,18 @@
 {% endblock form_content %}
 
 {% block after_form_content %}
+    {% if not DISABLE_REGULAR_LOGIN %}
+        {% include "mfa/webauthn/snippets/login_script.html" %}
+        <script>
+            if (window.PublicKeyCredential && window.isSecureContext) {
+                document.getElementById('passkey_login').hidden = false
+            }
+            document.addEventListener('allauth.error', function (event) {
+                event.preventDefault()
+                document.getElementById('passkey-error').hidden = false
+            })
+        </script>
+    {% endif %}
     {% load allauth socialaccount %}
     {% get_providers as socialaccount_providers %}
     {% if socialaccount_providers %}

@@ -2,12 +2,16 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from allauth.headless.mfa.response import AuthenticatorResponse
+from allauth.headless.mfa.views import LoginWebAuthnView
+from allauth.headless.mfa.views import ManageWebAuthnView
 from allauth.mfa import signals
 from allauth.mfa.adapter import get_adapter as get_mfa_adapter
 from allauth.mfa.base.internal.flows import delete_and_cleanup
 from allauth.mfa.models import Authenticator
 from allauth.mfa.recovery_codes.internal.flows import auto_generate_recovery_codes
 from allauth.mfa.totp.internal import auth as totp_auth
+from allauth.mfa.webauthn.internal.flows import add_authenticator
 from allauth.socialaccount.adapter import get_adapter
 from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
@@ -45,6 +49,7 @@ from documents.models import PaperlessTask
 from documents.permissions import PaperlessModelPermissions
 from documents.permissions import PaperlessObjectPermissions
 from documents.tasks import llmindex_index
+from paperless.adapter import PasskeyLoginForm
 from paperless.fields import is_obfuscated_password
 from paperless.filters import GroupFilterSet
 from paperless.filters import UserFilterSet
@@ -55,6 +60,27 @@ from paperless.serialisers import PaperlessAuthTokenSerializer
 from paperless.serialisers import ProfileSerializer
 from paperless.serialisers import TOTPActivationSerializer
 from paperless.serialisers import UserSerializer
+
+
+class PasskeyLoginView(LoginWebAuthnView):
+    # Headless login uses its own input class instead of MFA_FORMS.
+    input_class = {"POST": PasskeyLoginForm}
+
+
+class SecurityKeyView(ManageWebAuthnView):
+    def post(self, request, *args, **kwargs):
+        data = self.input.cleaned_data
+        key, rc_auth = add_authenticator(request, data["name"], data["credential"])
+        # Discoverability alone does not mean the user opted into passwordless login.
+        if data["passwordless"]:
+            key.data["passwordless"] = True
+            key.save(update_fields=["data"])
+        meta = {"recovery_codes_generated": rc_auth is not None}
+        if rc_auth:
+            codes = rc_auth.wrap()
+            codes.mark_as_viewed()
+            meta["recovery_codes"] = codes.get_unused_codes()
+        return AuthenticatorResponse(request, key, meta=meta)
 
 
 class PaperlessObtainAuthTokenView(ObtainAuthToken):
@@ -310,7 +336,7 @@ class ProfileView(GenericAPIView[Any]):
                     "recovery_codes": serializers.ListField(
                         child=serializers.CharField(),
                         allow_null=True,
-                        help_text="Only returned when the code was valid",
+                        help_text="Only returned when new recovery codes are issued",
                     ),
                 },
             ),

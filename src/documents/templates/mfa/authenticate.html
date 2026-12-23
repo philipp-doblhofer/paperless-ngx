@@ -8,9 +8,21 @@
 {% endblock head_title %}
 
 {% block form_top_content %}
+    {% if js_data.request_options.publicKey.allowCredentials %}
+        <p>{% translate "Use a passkey or security key, or enter an authenticator or recovery code." %}</p>
+        <div id="webauthn-error" class="alert alert-danger" role="alert" {% if not webauthn_form.errors %}hidden{% endif %}>
+            {% translate "Security key verification failed or was cancelled. Try again." %}
+        </div>
+        <div class="d-grid mb-3">
+            <button type="button" class="btn btn-lg btn-primary" id="mfa_webauthn_authenticate">
+                {% translate "Use a passkey or security key" %}
+            </button>
+        </div>
+    {% else %}
 	<p>
 		{% translate "Your account is protected by two-factor authentication. Please enter an authenticator code:" %}
 	</p>
+    {% endif %}
 {% endblock form_top_content %}
 
 {% block form_content %}
@@ -26,6 +38,23 @@
 {% endblock form_content %}
 
 {% block after_form_content %}
+{% if js_data.request_options.publicKey.allowCredentials %}
+    <form method="post" id="webauthn_form">
+        {% csrf_token %}
+        {{ webauthn_form.credential }}
+    </form>
+    {{ js_data|json_script:"webauthn-data" }}
+    {% include "mfa/webauthn/snippets/scripts.html" %}
+    <script data-allauth-onload="allauth.webauthn.forms.authenticateForm" type="application/json">
+        {"ids": {"authenticate": "mfa_webauthn_authenticate", "credential": "{{ webauthn_form.credential.auto_id }}", "data": "webauthn-data"}}
+    </script>
+    <script>
+        document.addEventListener('allauth.error', function (event) {
+            event.preventDefault()
+            document.getElementById('webauthn-error').hidden = false
+        })
+    </script>
+{% endif %}
 <form id="logout-from-stage"
 method="post"
 action="{% url 'account_logout' %}">

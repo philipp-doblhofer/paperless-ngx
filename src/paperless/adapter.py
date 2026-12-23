@@ -4,7 +4,9 @@ from urllib.parse import quote
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.core import context
 from allauth.headless.tokens.strategies.sessions import SessionTokenStrategy
+from allauth.mfa.models import Authenticator
 from allauth.mfa.stages import AuthenticateStage
+from allauth.mfa.webauthn.forms import LoginWebAuthnForm
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from django.conf import settings
 from django.contrib.auth.models import Group
@@ -43,6 +45,17 @@ class SocialAccountAuthenticateStage(AuthenticateStage):
                 )
                 return None, True
         return super().handle()
+
+
+class PasskeyLoginForm(LoginWebAuthnForm):
+    def clean_credential(self) -> Authenticator:
+        # Passwordless WebAuthn login skips CustomAccountAdapter.pre_authenticate().
+        if settings.DISABLE_REGULAR_LOGIN:
+            raise ValidationError("Regular login is disabled")
+        key = super().clean_credential()
+        if key.data.get("passwordless") is not True:
+            raise ValidationError("Use your password first with this security key.")
+        return key
 
 
 class CustomAccountAdapter(DefaultAccountAdapter):

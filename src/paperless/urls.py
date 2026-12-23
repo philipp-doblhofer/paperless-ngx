@@ -1,6 +1,9 @@
 from allauth.account import views as allauth_account_views
 from allauth.account.decorators import secure_admin_login
+from allauth.headless import app_settings as headless_settings
+from allauth.headless.constants import Client
 from allauth.mfa.base import views as allauth_mfa_views
+from allauth.mfa.webauthn import views as allauth_webauthn_views
 from allauth.socialaccount import views as allauth_social_account_views
 from allauth.urls import build_provider_urlpatterns
 from django.conf import settings
@@ -64,7 +67,9 @@ from paperless.views import FaviconView
 from paperless.views import GenerateAuthTokenView
 from paperless.views import GroupViewSet
 from paperless.views import PaperlessObtainAuthTokenView
+from paperless.views import PasskeyLoginView
 from paperless.views import ProfileView
+from paperless.views import SecurityKeyView
 from paperless.views import SocialAccountProvidersView
 from paperless.views import TOTPView
 from paperless.views import UserViewSet
@@ -97,6 +102,20 @@ api_router.register(r"custom_fields", CustomFieldViewSet)
 api_router.register(r"ocr_templates", OcrTemplateViewSet)
 api_router.register(r"config", ApplicationConfigurationViewSet)
 api_router.register(r"processed_mail", ProcessedMailViewSet)
+
+
+def build_headless_webauthn_urlpatterns():
+    for client in Client:
+        if client not in headless_settings.CLIENTS:
+            continue
+        yield path(
+            f"{client.value}/v1/account/authenticators/webauthn",
+            SecurityKeyView.as_api_view(client=client),
+        )
+        yield path(
+            f"{client.value}/v1/auth/webauthn/login",
+            PasskeyLoginView.as_api_view(client=client),
+        )
 
 
 urlpatterns = [
@@ -304,7 +323,16 @@ urlpatterns = [
                         ],
                     ),
                 ),
-                re_path("^auth/headless/", include("allauth.headless.urls")),
+                path(
+                    "auth/headless/",
+                    include(
+                        [
+                            # Match Paperless's WebAuthn views before allauth's defaults.
+                            *build_headless_webauthn_urlpatterns(),
+                            path("", include("allauth.headless.urls")),
+                        ],
+                    ),
+                ),
                 re_path(
                     "^$",  # Redirect to the API swagger view
                     RedirectView.as_view(url="schema/view/"),
@@ -425,7 +453,12 @@ urlpatterns = [
                     ),
                 ),
                 *build_provider_urlpatterns(),
-                # mfa, see allauth/mfa/base/urls.py
+                # mfa, see allauth/mfa/webauthn/urls.py and allauth/mfa/base/urls.py
+                path(
+                    "webauthn/login/",
+                    allauth_webauthn_views.login_webauthn,
+                    name="mfa_login_webauthn",
+                ),
                 path(
                     "2fa/authenticate/",
                     allauth_mfa_views.authenticate,

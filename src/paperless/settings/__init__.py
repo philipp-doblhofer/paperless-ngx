@@ -359,6 +359,11 @@ SOCIAL_ACCOUNT_MFA_TRUSTED_AMR = get_list_from_env(
 HEADLESS_TOKEN_STRATEGY = "paperless.adapter.DrfTokenStrategy"
 
 MFA_TOTP_ISSUER = "Paperless-ngx"
+MFA_SUPPORTED_TYPES = ["recovery_codes", "totp", "webauthn"]
+MFA_RECOVERY_CODES_SHOW_ONCE = True
+MFA_PASSKEY_LOGIN_ENABLED = True
+MFA_FORMS = {"login_webauthn": "paperless.adapter.PasskeyLoginForm"}
+MFA_WEBAUTHN_USER_VERIFICATION = "required"
 
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[Paperless-ngx] "
 

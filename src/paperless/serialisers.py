@@ -208,12 +208,24 @@ class ProfileSerializer(PasswordValidationMixin, serializers.ModelSerializer[Use
     has_usable_password = serializers.SerializerMethodField()
     is_mfa_enabled = serializers.SerializerMethodField()
     is_totp_enabled = serializers.SerializerMethodField()
+    security_keys = serializers.SerializerMethodField()
 
     def get_is_mfa_enabled(self, user: User) -> bool:
         return get_mfa_adapter().is_mfa_enabled(user)
 
     def get_is_totp_enabled(self, user: User) -> bool:
         return get_mfa_adapter().is_mfa_enabled(user, types=[Authenticator.Type.TOTP])
+
+    def get_security_keys(self, user: User) -> list[dict]:
+        keys = Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
+        return [
+            {
+                "id": key.pk,
+                "name": key.wrap().name,
+                "passwordless": key.data.get("passwordless") is True,
+            }
+            for key in keys
+        ]
 
     def get_has_usable_password(self, user: User) -> bool:
         return user.has_usable_password()
@@ -228,6 +240,7 @@ class ProfileSerializer(PasswordValidationMixin, serializers.ModelSerializer[Use
             "auth_token",
             "social_accounts",
             "has_usable_password",
+            "security_keys",
             "is_mfa_enabled",
             "is_totp_enabled",
         )
