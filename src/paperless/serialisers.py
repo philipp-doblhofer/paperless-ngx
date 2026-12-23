@@ -60,14 +60,19 @@ class PaperlessAuthTokenSerializer(AuthTokenSerializer):
         code = attrs.get("code")
         mfa_adapter = get_mfa_adapter()
         if mfa_adapter.is_mfa_enabled(user):
+            authenticator = Authenticator.objects.filter(
+                user=user,
+                type=Authenticator.Type.TOTP,
+            ).first()
+            if authenticator is None:
+                raise serializers.ValidationError(
+                    "This endpoint requires TOTP for accounts with MFA. "
+                    "Generate an API token in My Profile instead.",
+                )
             if not code:
                 raise serializers.ValidationError(
                     "MFA code is required",
                 )
-            authenticator = Authenticator.objects.get(
-                user=user,
-                type=Authenticator.Type.TOTP,
-            )
             if not TOTP(instance=authenticator).validate_code(
                 code,
             ):

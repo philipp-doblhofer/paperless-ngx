@@ -616,6 +616,20 @@ class TestApiAuth(DirectoriesMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(response.data["detail"], "MFA required")
 
+    def test_get_token_webauthn_without_totp(self) -> None:
+        user = UserFactory(password="password")
+        Authenticator.objects.create(
+            user=user,
+            type=Authenticator.Type.WEBAUTHN,
+            data={},
+        )
+        credentials = {"username": user.username, "password": "password"}
+        for extra in ({}, {"code": "123456"}):
+            with self.subTest(extra=extra):
+                response = self.client.post("/api/token/", data=credentials | extra)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("requires TOTP", response.data["non_field_errors"][0])
+
     @mock.patch("allauth.mfa.totp.internal.auth.TOTP.validate_code")
     def test_get_token_mfa_enabled(self, mock_validate_code) -> None:
         """
@@ -678,6 +692,18 @@ class TestApiAuth(DirectoriesMixin, APITestCase):
                 "password": "password",
                 "code": "123456",
             },
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        # A registered security key does not prevent TOTP authentication.
+        Authenticator.objects.create(
+            user=user1,
+            type=Authenticator.Type.WEBAUTHN,
+            data={},
+        )
+        response = self.client.post(
+            "/api/token/",
+            data={"username": "user1", "password": "password", "code": "123456"},
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
