@@ -74,6 +74,33 @@ class TestApiProfile(DirectoriesMixin, APITestCase):
         self.user.socialaccount_set.add(social_account, bulk=False)
         return social_account
 
+    def test_mfa_status_by_authenticator_type(self) -> None:
+        for webauthn, totp in (
+            (False, False),
+            (True, False),
+            (True, True),
+            (False, True),
+        ):
+            with self.subTest(webauthn=webauthn, totp=totp):
+                Authenticator.objects.filter(user=self.user).delete()
+                for enabled, kind in (
+                    (webauthn, Authenticator.Type.WEBAUTHN),
+                    (totp, Authenticator.Type.TOTP),
+                ):
+                    if enabled:
+                        Authenticator.objects.create(
+                            user=self.user,
+                            type=kind,
+                            data={"name": "Office"},
+                        )
+                for endpoint in (self.ENDPOINT, f"/api/users/{self.user.pk}/"):
+                    response = self.client.get(endpoint)
+                    self.assertEqual(response.status_code, status.HTTP_200_OK)
+                    self.assertEqual(response.data["is_mfa_enabled"], webauthn or totp)
+                    self.assertEqual(response.data["is_totp_enabled"], totp)
+                    if endpoint != self.ENDPOINT:
+                        self.assertEqual(response.data["is_webauthn_enabled"], webauthn)
+
     def test_get_profile(self) -> None:
         """
         GIVEN:

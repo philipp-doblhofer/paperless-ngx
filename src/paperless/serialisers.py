@@ -87,10 +87,20 @@ class UserSerializer(PasswordValidationMixin, serializers.ModelSerializer[User])
     )
     inherited_permissions = serializers.SerializerMethodField()
     is_mfa_enabled = serializers.SerializerMethodField()
+    is_totp_enabled = serializers.SerializerMethodField()
+    is_webauthn_enabled = serializers.SerializerMethodField()
 
     def get_is_mfa_enabled(self, user: User) -> bool:
-        mfa_adapter = get_mfa_adapter()
-        return mfa_adapter.is_mfa_enabled(user)
+        return get_mfa_adapter().is_mfa_enabled(user)
+
+    def get_is_totp_enabled(self, user: User) -> bool:
+        return get_mfa_adapter().is_mfa_enabled(user, types=[Authenticator.Type.TOTP])
+
+    def get_is_webauthn_enabled(self, user: User) -> bool:
+        return get_mfa_adapter().is_mfa_enabled(
+            user,
+            types=[Authenticator.Type.WEBAUTHN],
+        )
 
     class Meta:
         model = User
@@ -108,7 +118,9 @@ class UserSerializer(PasswordValidationMixin, serializers.ModelSerializer[User])
             "groups",
             "user_permissions",
             "inherited_permissions",
+            "is_webauthn_enabled",
             "is_mfa_enabled",
+            "is_totp_enabled",
         )
 
     def get_inherited_permissions(self, obj) -> list[str]:
@@ -188,12 +200,15 @@ class ProfileSerializer(PasswordValidationMixin, serializers.ModelSerializer[Use
         read_only=True,
         source="socialaccount_set",
     )
-    is_mfa_enabled = serializers.SerializerMethodField()
     has_usable_password = serializers.SerializerMethodField()
+    is_mfa_enabled = serializers.SerializerMethodField()
+    is_totp_enabled = serializers.SerializerMethodField()
 
     def get_is_mfa_enabled(self, user: User) -> bool:
-        mfa_adapter = get_mfa_adapter()
-        return mfa_adapter.is_mfa_enabled(user)
+        return get_mfa_adapter().is_mfa_enabled(user)
+
+    def get_is_totp_enabled(self, user: User) -> bool:
+        return get_mfa_adapter().is_mfa_enabled(user, types=[Authenticator.Type.TOTP])
 
     def get_has_usable_password(self, user: User) -> bool:
         return user.has_usable_password()
@@ -209,6 +224,7 @@ class ProfileSerializer(PasswordValidationMixin, serializers.ModelSerializer[Use
             "social_accounts",
             "has_usable_password",
             "is_mfa_enabled",
+            "is_totp_enabled",
         )
 
 

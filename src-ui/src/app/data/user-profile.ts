@@ -18,6 +18,7 @@ export interface PaperlessUserProfile {
   social_accounts?: SocialAccount[]
   has_usable_password?: boolean
   is_mfa_enabled?: boolean
+  is_totp_enabled?: boolean
 }
 
 export interface TotpSettings {
