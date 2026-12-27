@@ -100,4 +100,14 @@ describe('ProfileService', () => {
     )
     expect(req.request.method).toEqual('DELETE')
   })
+
+  it('verifies an authenticator code through the profile endpoint', () => {
+    service.reauthenticateCode('123456').subscribe()
+    const req = httpTestingController.expectOne(
+      `${environment.apiBaseUrl}profile/reauthenticate/totp/`
+    )
+    expect(req.request.method).toEqual('POST')
+    expect(req.request.body).toEqual({ code: '123456' })
+    req.flush({})
+  })
 })

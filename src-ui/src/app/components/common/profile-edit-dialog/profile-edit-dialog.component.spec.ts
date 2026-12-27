@@ -69,6 +69,18 @@ describe('ProfileEditDialogComponent', () => {
     fixture.detectChanges()
   })
 
+  it('opens the collapsed Passkeys section in My Profile', () => {
+    const root: HTMLElement = fixture.nativeElement
+    const button = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('.accordion-button')
+    ).find((el) => el.textContent.trim() === 'Passkeys')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    button.click()
+    fixture.detectChanges()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(root.querySelector('pngx-security-keys')).toBeTruthy()
+  })
+
   it('should get profile on init, display in form', () => {
     const getSpy = jest.spyOn(profileService, 'get')
     getSpy.mockReturnValue(of(profile))
@@ -82,6 +94,19 @@ describe('ProfileEditDialogComponent', () => {
     fixture.detectChanges()
     expect(component.form.get('email').value).toEqual(profile.email)
   })
+
+  it.each([true, false])(
+    'shows TOTP status independently of MFA (%s)',
+    (totp) => {
+      jest
+        .spyOn(profileService, 'get')
+        .mockReturnValue(
+          of({ ...profile, is_mfa_enabled: true, is_totp_enabled: totp })
+        )
+      component.ngOnInit()
+      expect(component.isTotpEnabled()).toBe(totp)
+    }
+  )
 
   it('should update profile on save, display error if needed', () => {
     const newProfile = {
@@ -418,6 +443,16 @@ describe('ProfileEditDialogComponent', () => {
     component.deactivateTotp()
     expect(toastInfoSpy).toHaveBeenCalled()
     expect(component.isTotpEnabled()).toBeFalsy()
+  })
+
+  it('keeps recovery codes visible when a key remains after disabling TOTP', () => {
+    component.securityKeys.set([{ id: 42, name: 'Home', passwordless: true }])
+    component.recoveryCodes.set(['12345678'])
+    jest.spyOn(profileService, 'deactivateTotp').mockReturnValue(of(true))
+    component.deactivateTotp()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('12345678')
+    expect(fixture.nativeElement.textContent).toContain('Copy codes')
   })
 
   it('should copy recovery codes', () => {

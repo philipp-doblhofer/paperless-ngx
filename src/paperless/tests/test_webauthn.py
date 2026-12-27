@@ -23,8 +23,7 @@ from paperless_testing.factories import UserFactory
 
 
 class TestWebAuthn(TestCase):
-    BASE_URL = "/api/auth/headless/browser/"
-    WEBAUTHN_ENDPOINT = BASE_URL + "v1/account/authenticators/webauthn"
+    WEBAUTHN_ENDPOINT = "/api/profile/webauthn/"
 
     def setUp(self):
         self.user = UserFactory(password="testpassword")
@@ -35,7 +34,7 @@ class TestWebAuthn(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertTrue(response.json()["meta"]["is_authenticated"])
         response = self.client.post(
-            self.BASE_URL + "v1/auth/reauthenticate",
+            "/api/profile/reauthenticate/password/",
             {"password": "testpassword"},
             content_type="application/json",
         )
@@ -165,26 +164,23 @@ class TestWebAuthn(TestCase):
         self.assertIn(expected_error, messages)
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_headless_webauthn_management_and_login_are_unavailable(self):
         for client in ("browser", "app"):
-            with self.subTest(client=client):
-                url = f"/api/auth/headless/{client}/v1/auth/webauthn/login"
-                challenge = self.client.get(url).json()
-                headers = {}
-                if client == "app":
-                    headers["HTTP_X_SESSION_TOKEN"] = challenge["meta"]["session_token"]
-                options = challenge["data"]["request_options"]["publicKey"]
-                response = self.client.post(
-                    url,
-                    {"credential": self._create_assertion(options)},
-                    content_type="application/json",
-                    **headers,
-                )
-                self.assertContains(
-                    response,
-                    expected_error,
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                )
-                self.assertNotIn("_auth_user_id", self.client.session)
+            base = f"/api/auth/headless/{client}/v1/"
+            for endpoint in ("account/authenticators/webauthn", "auth/webauthn/login"):
+                with self.subTest(client=client, endpoint=endpoint):
+                    url = base + endpoint
+                    response = self.client.get(url)
+                    self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+                    response = self.client.post(
+                        url,
+                        {},
+                        content_type="application/json",
+                    )
+                    self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+            with self.subTest(client=client, endpoint="config"):
+                response = self.client.get(base + "config")
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_passwordless_login(self):
         key_id = self._enroll(passwordless=True)
@@ -262,10 +258,22 @@ class TestWebAuthn(TestCase):
         self._enroll(passwordless=True)
         self.assertTrue(self.key_codes)
         response = self.client.get(
-            self.BASE_URL + "v1/account/authenticators/recovery-codes",
+            "/api/auth/headless/browser/v1/account/authenticators/recovery-codes",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertNotIn("unused_codes", response.json()["data"])
+
+    def test_profile_reauthentication_requires_a_session(self):
+        self.client.logout()
+        for method in ("password", "totp", "webauthn"):
+            with self.subTest(method=method):
+                response = self.client.post(
+                    f"/api/profile/reauthenticate/{method}/",
+                    {},
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+                self.assertFalse(response.json()["meta"]["is_authenticated"])
 
     def test_key_management(self):
         key_id = self._enroll()

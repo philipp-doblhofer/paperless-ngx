@@ -1,0 +1,81 @@
+<ng-template #editor>
+  <li class="list-group-item">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <div class="col-12 col-sm">
+        <input #keyName class="form-control form-control-sm" maxlength="100" [value]="name()" (input)="name.set(keyName.value)"
+          placeholder="Key name" i18n-placeholder aria-label="Key name" i18n-aria-label
+          [disabled]="busy() || !!pending()" (keydown.enter)="$event.preventDefault(); save()">
+      </div>
+      <div class="d-flex gap-2 ms-auto">
+        <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busy() || !!pending() || !name().trim()" (click)="save()" i18n>Save</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy() || !!pending()" (click)="editing.set(null)" i18n>Cancel</button>
+      </div>
+    </div>
+    @if (!editing()?.id) {
+      <div class="form-check mt-2">
+        <input type="checkbox" class="form-check-input" id="passwordless" #mode [checked]="passwordless()" [disabled]="busy() || !!pending()" (change)="passwordless.set(mode.checked)">
+        <label class="form-check-label" for="passwordless" i18n>Passwordless sign-in</label>
+      </div>
+    }
+  </li>
+</ng-template>
+@if (keys().length || editing()) {
+  <ul class="list-group mb-2">
+    @for (key of keys(); track key.id) {
+      @if (editing()?.id === key.id) {
+        <ng-container [ngTemplateOutlet]="editor"></ng-container>
+      } @else {
+        <li class="list-group-item d-flex gap-2 flex-wrap align-items-center">
+          <span class="text-break me-auto">
+            {{key.name}}
+            @if (key.passwordless) {
+              <small class="d-block text-muted" i18n>Passkey and second factor</small>
+            } @else {
+              <small class="d-block text-muted" i18n>Second factor only</small>
+            }
+          </span>
+          <div class="d-flex gap-2 ms-auto">
+            <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy() || !!pending() || !!editing()" (click)="edit(key)" i18n>Rename</button>
+            <pngx-confirm-button label="Remove" i18n-label buttonClasses="btn-sm btn-outline-danger" iconName="trash"
+              [disabled]="busy() || !!pending() || !!editing()" (confirm)="remove(key)"></pngx-confirm-button>
+          </div>
+        </li>
+      }
+    }
+    @if (editing() && !editing().id) {
+      <ng-container [ngTemplateOutlet]="editor"></ng-container>
+    }
+  </ul>
+}
+@if (pending()) {
+  <p class="form-text" i18n>Verify your identity to continue.</p>
+  @if (hasPassword()) {
+    <div class="input-group mb-2">
+      <input #password type="password" autocomplete="current-password" class="form-control" placeholder="Current password" i18n-placeholder aria-label="Current password" i18n-aria-label
+        (keydown.enter)="$event.preventDefault(); verify('password', password)">
+      <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="verify('password', password)" i18n>Verify</button>
+    </div>
+  }
+  @if (totpEnabled()) {
+    <div class="input-group mb-2">
+      <input #code type="text" autocomplete="one-time-code" class="form-control" placeholder="Authenticator code" i18n-placeholder aria-label="Authenticator code" i18n-aria-label
+        (keydown.enter)="$event.preventDefault(); verify('code', code)">
+      <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="verify('code', code)" i18n>Verify</button>
+    </div>
+  }
+  @if (keys().length && supported) {
+    <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busy()" (click)="verify('key')" i18n>Use a security key</button>
+  }
+  <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy()" (click)="pending.set(null)" i18n>Cancel</button>
+} @else if (!editing()) {
+  @if (!supported) {
+    <p class="form-text" i18n>Adding keys requires HTTPS and a browser with WebAuthn support.</p>
+  } @else if (!hasPassword() && !totpEnabled() && !keys().length) {
+    <p class="form-text" i18n>Set a password or enable an authenticator app before adding a key.</p>
+  } @else {
+    <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busy()" (click)="edit()" i18n>Add a passkey</button>
+  }
+}
+@if (busy()) {
+  <span class="spinner-border spinner-border-sm ms-2" role="status"><span class="visually-hidden" i18n>Loading...</span></span>
+}

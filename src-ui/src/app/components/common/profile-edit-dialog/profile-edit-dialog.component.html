@@ -100,7 +100,7 @@
           <div ngbAccordion>
             <div ngbAccordionItem>
               <h2 ngbAccordionHeader>
-                <button ngbAccordionButton (click)="gettotpSettings()" i18n>Two-factor Authentication</button>
+                <button ngbAccordionButton (click)="gettotpSettings()" i18n>Authenticator app (TOTP)</button>
               </h2>
               <div ngbAccordionCollapse>
                 <div ngbAccordionBody>
@@ -136,44 +136,58 @@
             </div>
           </div>
         } @else {
-          <label class="d-block mb-2" i18n>Two-factor Authentication</label>
-          @if (recoveryCodes()) {
-            <div class="alert alert-warning" role="alert">
-              <pngx-bs-icon name="exclamation-triangle" class="me-1"></pngx-bs-icon><ng-container i18n>Recovery codes will not be shown again, make sure to save them.</ng-container>
-            </div>
-            <div class="d-flex flex-row align-items-start mb-3">
-              <ul class="list-group w-50">
-                  @for (code of recoveryCodes(); track code; let i = $index) {
-                    @if (i % 2 === 0) {
-                      <li class="list-group-item d-flex justify-content-around align-items-center">
-                        <code>{{code}}</code>
-                        @if (recoveryCodes()[i + 1]) {
-                          <code>{{recoveryCodes()[i + 1]}}</code>
-                        }
-                      </li>
-                    }
-                  }
-              </ul>
-              <button type="button" class="btn btn-sm btn-outline-secondary ms-2" (click)="copyRecoveryCodes()" i18n-title title="Copy">
-                @if (!codesCopied()) {
-                  <pngx-bs-icon width="1em" height="1em" name="clipboard-fill" class="me-1"></pngx-bs-icon><span i18n>Copy codes</span>
-                }
-                @if (codesCopied()) {
-                  <pngx-bs-icon width="1em" height="1em" name="clipboard-check-fill" class="text-primary me-1"></pngx-bs-icon><span class="text-primary" i18n>Copied!</span>
-                }
-              </button>
-            </div>
-          }
+          <label class="d-block mb-2" i18n>Authenticator app (TOTP)</label>
           <pngx-confirm-button
-            label="Disable Two-factor Authentication"
+            label="Disable authenticator app"
             i18n-label
-            title="Disable Two-factor Authentication"
+            title="Disable authenticator app"
             i18n-title
             buttonClasses="btn-outline-danger btn-sm"
             iconName="trash"
             [disabled]="totpLoading()"
             (confirm)="deactivateTotp()">
           </pngx-confirm-button>
+        }
+        <div ngbAccordion class="mt-3" [destroyOnHide]="false">
+          <div ngbAccordionItem>
+            <h2 ngbAccordionHeader>
+              <button ngbAccordionButton type="button" i18n>Passkeys</button>
+            </h2>
+            <div ngbAccordionCollapse>
+              <div ngbAccordionBody>
+                <ng-template>
+                  <pngx-security-keys [(keys)]="securityKeys" [(recoveryCodes)]="recoveryCodes" [totpEnabled]="isTotpEnabled()" [hasPassword]="hasUsablePassword()"></pngx-security-keys>
+                </ng-template>
+              </div>
+            </div>
+          </div>
+        </div>
+        @if (recoveryCodes()) {
+          <div class="alert alert-warning mt-3" role="alert">
+            <pngx-bs-icon name="exclamation-triangle" class="me-1"></pngx-bs-icon><ng-container i18n>Recovery codes will not be shown again, make sure to save them.</ng-container>
+          </div>
+          <div class="d-flex flex-row align-items-start mb-3">
+            <ul class="list-group w-50">
+                @for (code of recoveryCodes(); track code; let i = $index) {
+                  @if (i % 2 === 0) {
+                    <li class="list-group-item d-flex justify-content-around align-items-center">
+                      <code>{{code}}</code>
+                      @if (recoveryCodes()[i + 1]) {
+                        <code>{{recoveryCodes()[i + 1]}}</code>
+                      }
+                    </li>
+                  }
+                }
+            </ul>
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-2" (click)="copyRecoveryCodes()" i18n-title title="Copy">
+              @if (!codesCopied()) {
+                <pngx-bs-icon width="1em" height="1em" name="clipboard-fill" class="me-1"></pngx-bs-icon><span i18n>Copy codes</span>
+              }
+              @if (codesCopied()) {
+                <pngx-bs-icon width="1em" height="1em" name="clipboard-check-fill" class="text-primary me-1"></pngx-bs-icon><span class="text-primary" i18n>Copied!</span>
+              }
+            </button>
+          </div>
         }
       </div>
     </div>

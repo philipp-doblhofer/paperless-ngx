@@ -1,7 +1,11 @@
 from allauth.account import views as allauth_account_views
 from allauth.account.decorators import secure_admin_login
-from allauth.headless import app_settings as headless_settings
+from allauth.headless.account.views import (
+    ReauthenticateView as ReauthenticatePasswordView,
+)
 from allauth.headless.constants import Client
+from allauth.headless.mfa.views import ReauthenticateView as ReauthenticateMFAView
+from allauth.headless.mfa.views import ReauthenticateWebAuthnView
 from allauth.mfa.base import views as allauth_mfa_views
 from allauth.mfa.webauthn import views as allauth_webauthn_views
 from allauth.socialaccount import views as allauth_social_account_views
@@ -67,7 +71,6 @@ from paperless.views import FaviconView
 from paperless.views import GenerateAuthTokenView
 from paperless.views import GroupViewSet
 from paperless.views import PaperlessObtainAuthTokenView
-from paperless.views import PasskeyLoginView
 from paperless.views import ProfileView
 from paperless.views import SecurityKeyView
 from paperless.views import SocialAccountProvidersView
@@ -102,21 +105,6 @@ api_router.register(r"custom_fields", CustomFieldViewSet)
 api_router.register(r"ocr_templates", OcrTemplateViewSet)
 api_router.register(r"config", ApplicationConfigurationViewSet)
 api_router.register(r"processed_mail", ProcessedMailViewSet)
-
-
-def build_headless_webauthn_urlpatterns():
-    for client in Client:
-        if client not in headless_settings.CLIENTS:
-            continue
-        yield path(
-            f"{client.value}/v1/account/authenticators/webauthn",
-            SecurityKeyView.as_api_view(client=client),
-        )
-        yield path(
-            f"{client.value}/v1/auth/webauthn/login",
-            PasskeyLoginView.as_api_view(client=client),
-        )
-
 
 urlpatterns = [
     re_path(
@@ -288,6 +276,34 @@ urlpatterns = [
                                 TOTPView.as_view(),
                                 name="totp_view",
                             ),
+                            path(
+                                "webauthn/",
+                                SecurityKeyView.as_api_view(
+                                    client=Client.BROWSER,
+                                ),
+                                name="webauthn_view",
+                            ),
+                            path(
+                                "reauthenticate/password/",
+                                ReauthenticatePasswordView.as_api_view(
+                                    client=Client.BROWSER,
+                                ),
+                                name="reauthenticate_password_view",
+                            ),
+                            path(
+                                "reauthenticate/totp/",
+                                ReauthenticateMFAView.as_api_view(
+                                    client=Client.BROWSER,
+                                ),
+                                name="reauthenticate_totp_view",
+                            ),
+                            path(
+                                "reauthenticate/webauthn/",
+                                ReauthenticateWebAuthnView.as_api_view(
+                                    client=Client.BROWSER,
+                                ),
+                                name="reauthenticate_webauthn_view",
+                            ),
                         ],
                     ),
                 ),
@@ -323,16 +339,17 @@ urlpatterns = [
                         ],
                     ),
                 ),
-                path(
-                    "auth/headless/",
-                    include(
-                        [
-                            # Match Paperless's WebAuthn views before allauth's defaults.
-                            *build_headless_webauthn_urlpatterns(),
-                            path("", include("allauth.headless.urls")),
-                        ],
-                    ),
+                # Block allauth's default headless routes for key management and
+                # passwordless login. My Profile records whether the user opted
+                # into passwordless login for each key. PasskeyLoginForm rejects
+                # second-factor-only keys and blocks all passwordless sign-ins
+                # when DISABLE_REGULAR_LOGIN is set. Headless login skips this form.
+                re_path(
+                    r"^auth/headless/[^/]+/v1/"
+                    r"(?:account/authenticators/webauthn|auth/webauthn/login)$",
+                    ApiNotFoundView.as_view(),
                 ),
+                re_path("^auth/headless/", include("allauth.headless.urls")),
                 re_path(
                     "^$",  # Redirect to the API swagger view
                     RedirectView.as_view(url="schema/view/"),

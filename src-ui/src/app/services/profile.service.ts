@@ -1,10 +1,15 @@
 import { HttpClient } from '@angular/common/http'
-import { Injectable, inject } from '@angular/core'
-import { Observable } from 'rxjs'
+import { inject, Injectable } from '@angular/core'
+import { from, Observable, switchMap } from 'rxjs'
 import { environment } from 'src/environments/environment'
 import {
   PaperlessUserProfile,
+  SecurityKeyCreationOptions,
+  SecurityKeyRegistrationResponse,
+  SecurityKeyRequestOptions,
+  SecurityKeyResponse,
   SocialAccountProvider,
+  TotpActivationResponse,
   TotpSettings,
 } from '../data/user-profile'
 
@@ -58,8 +63,8 @@ export class ProfileService {
   activateTotp(
     totpSecret: string,
     totpCode: string
-  ): Observable<{ success: boolean; recovery_codes: string[] }> {
-    return this.http.post<{ success: boolean; recovery_codes: string[] }>(
+  ): Observable<TotpActivationResponse> {
+    return this.http.post<TotpActivationResponse>(
       `${environment.apiBaseUrl}${this.endpoint}/totp/`,
       {
         secret: totpSecret,
@@ -72,6 +77,83 @@ export class ProfileService {
     return this.http.delete<boolean>(
       `${environment.apiBaseUrl}${this.endpoint}/totp/`,
       {}
+    )
+  }
+
+  addSecurityKey(
+    name: string,
+    passwordless: boolean
+  ): Observable<SecurityKeyRegistrationResponse> {
+    const url = `${environment.apiBaseUrl}${this.endpoint}/webauthn/`
+    return this.http
+      .get<SecurityKeyCreationOptions>(
+        passwordless ? `${url}?passwordless=true` : url
+      )
+      .pipe(
+        switchMap(({ data }) =>
+          from(
+            navigator.credentials.create({
+              publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(
+                data.creation_options.publicKey
+              ),
+            })
+          )
+        ),
+        switchMap((credential: PublicKeyCredential) =>
+          this.http.post<SecurityKeyRegistrationResponse>(url, {
+            name,
+            passwordless,
+            credential: credential.toJSON(),
+          })
+        )
+      )
+  }
+
+  renameSecurityKey(id: number, name: string): Observable<SecurityKeyResponse> {
+    return this.http.put<SecurityKeyResponse>(
+      `${environment.apiBaseUrl}${this.endpoint}/webauthn/`,
+      { id, name }
+    )
+  }
+
+  removeSecurityKey(id: number): Observable<unknown> {
+    return this.http.delete(
+      `${environment.apiBaseUrl}${this.endpoint}/webauthn/`,
+      {
+        body: { authenticators: [id] },
+      }
+    )
+  }
+
+  reauthenticatePassword(password: string): Observable<unknown> {
+    return this.http.post(
+      `${environment.apiBaseUrl}${this.endpoint}/reauthenticate/password/`,
+      { password }
+    )
+  }
+
+  reauthenticateCode(code: string): Observable<unknown> {
+    return this.http.post(
+      `${environment.apiBaseUrl}${this.endpoint}/reauthenticate/totp/`,
+      { code }
+    )
+  }
+
+  reauthenticateKey(): Observable<unknown> {
+    const url = `${environment.apiBaseUrl}${this.endpoint}/reauthenticate/webauthn/`
+    return this.http.get<SecurityKeyRequestOptions>(url).pipe(
+      switchMap(({ data }) =>
+        from(
+          navigator.credentials.get({
+            publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
+              data.request_options.publicKey
+            ),
+          })
+        )
+      ),
+      switchMap((credential: PublicKeyCredential) =>
+        this.http.post(url, { credential: credential.toJSON() })
+      )
     )
   }
 }

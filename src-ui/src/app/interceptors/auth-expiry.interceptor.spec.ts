@@ -35,6 +35,29 @@ describe('withAuthExpiryInterceptor', () => {
     expect(reloadSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('preserves the session when allauth requests reauthentication', () => {
+    const reload = jest
+      .spyOn(navUtils, 'locationReload')
+      .mockImplementation(() => {})
+    const url = '/api/profile/webauthn/'
+    interceptor(new HttpRequest('GET', url), () =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            url,
+            status: 401,
+            error: { meta: { is_authenticated: true } },
+          })
+      )
+    ).subscribe({ error: () => undefined })
+    expect(reload).not.toHaveBeenCalled()
+    interceptor(
+      new HttpRequest('GET', url),
+      failingHandler(url, 401)
+    ).subscribe({ error: () => undefined })
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   it('does not reload for non-401 errors', () => {
     const reloadSpy = jest
       .spyOn(navUtils, 'locationReload')

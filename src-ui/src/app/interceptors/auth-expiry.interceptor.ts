@@ -20,7 +20,13 @@ export const createAuthExpiryInterceptor = (): HttpInterceptorFn => {
         if (
           error instanceof HttpErrorResponse &&
           error.status === 401 &&
-          request.url.includes('/api/')
+          request.url.includes('/api/') &&
+          // allauth also uses 401 for a signed-in user's reauthentication prompt.
+          !(
+            (request.url.includes('/api/profile/webauthn/') ||
+              request.url.includes('/api/profile/reauthenticate/')) &&
+            error.error?.meta?.is_authenticated === true
+          )
         ) {
           const now = Date.now()
           if (now - lastReloadAttempt >= 2000) {

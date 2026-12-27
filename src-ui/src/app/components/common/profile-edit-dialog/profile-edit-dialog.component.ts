@@ -14,6 +14,7 @@ import {
 import { takeUntil } from 'rxjs'
 import { BootstrapIconComponent } from 'src/app/components/common/bootstrap-icon/bootstrap-icon.component'
 import {
+  SecurityKey,
   SocialAccount,
   SocialAccountProvider,
   TotpSettings,
@@ -25,6 +26,7 @@ import { LoadingComponentWithPermissions } from '../../loading-component/loading
 import { ConfirmButtonComponent } from '../confirm-button/confirm-button.component'
 import { PasswordComponent } from '../input/password/password.component'
 import { TextComponent } from '../input/text/text.component'
+import { SecurityKeysComponent } from './security-keys.component'
 
 @Component({
   selector: 'pngx-profile-edit-dialog',
@@ -32,6 +34,7 @@ import { TextComponent } from '../input/text/text.component'
   styleUrls: ['./profile-edit-dialog.component.scss'],
   imports: [
     ConfirmButtonComponent,
+    SecurityKeysComponent,
     TextComponent,
     PasswordComponent,
     FormsModule,
@@ -57,6 +60,7 @@ export class ProfileEditDialogComponent
   readonly copied = signal(false)
   readonly codesCopied = signal(false)
   readonly hasUsablePassword = signal(false)
+  readonly securityKeys = signal<SecurityKey[]>([])
   readonly isTotpEnabled = signal(false)
   readonly totpSettings = signal<TotpSettings>(undefined)
   readonly totpSettingsLoading = signal(false)
@@ -111,7 +115,8 @@ export class ProfileEditDialogComponent
           this.onPasswordChange()
         })
         this.socialAccounts.set(profile.social_accounts ?? [])
-        this.isTotpEnabled.set(profile.is_mfa_enabled)
+        this.securityKeys.set(profile.security_keys ?? [])
+        this.isTotpEnabled.set(profile.is_totp_enabled ?? false)
       })
 
     this.profileService
@@ -304,7 +309,9 @@ export class ProfileEditDialogComponent
         next: (activationResponse) => {
           this.totpLoading.set(false)
           this.isTotpEnabled.set(activationResponse.success)
-          this.recoveryCodes.set(activationResponse.recovery_codes)
+          if (activationResponse.recovery_codes?.length) {
+            this.recoveryCodes.set(activationResponse.recovery_codes)
+          }
           this.form.get('totp_code').enable()
           if (activationResponse.success) {
             this.toastService.showSuccess(
@@ -331,7 +338,8 @@ export class ProfileEditDialogComponent
         next: (success) => {
           this.totpLoading.set(false)
           this.isTotpEnabled.set(!success)
-          this.recoveryCodes.set(null)
+          if (success && !this.securityKeys().length)
+            this.recoveryCodes.set(null)
           if (success) {
             this.toastService.showSuccess(
               $localize`TOTP deactivated successfully`

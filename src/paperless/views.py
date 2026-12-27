@@ -3,7 +3,6 @@ from pathlib import Path
 from typing import Any
 
 from allauth.headless.mfa.response import AuthenticatorResponse
-from allauth.headless.mfa.views import LoginWebAuthnView
 from allauth.headless.mfa.views import ManageWebAuthnView
 from allauth.mfa import signals
 from allauth.mfa.adapter import get_adapter as get_mfa_adapter
@@ -49,7 +48,6 @@ from documents.models import PaperlessTask
 from documents.permissions import PaperlessModelPermissions
 from documents.permissions import PaperlessObjectPermissions
 from documents.tasks import llmindex_index
-from paperless.adapter import PasskeyLoginForm
 from paperless.fields import is_obfuscated_password
 from paperless.filters import GroupFilterSet
 from paperless.filters import UserFilterSet
@@ -60,11 +58,6 @@ from paperless.serialisers import PaperlessAuthTokenSerializer
 from paperless.serialisers import ProfileSerializer
 from paperless.serialisers import TOTPActivationSerializer
 from paperless.serialisers import UserSerializer
-
-
-class PasskeyLoginView(LoginWebAuthnView):
-    # Headless login uses its own input class instead of MFA_FORMS.
-    input_class = {"POST": PasskeyLoginForm}
 
 
 class SecurityKeyView(ManageWebAuthnView):
