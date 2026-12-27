@@ -847,6 +847,54 @@ class TestApiUser(DirectoriesMixin, APITestCase):
         self.assertEqual(returned_user2.first_name, "Updated Name 2")
         self.assertNotEqual(returned_user2.password, initial_password)
 
+    def test_reset_security_keys(self) -> None:
+        user = UserFactory()
+        url = f"{self.ENDPOINT}{user.pk}/deactivate_webauthn/"
+        factors = Authenticator.objects.filter(user=user)
+        for kind in (
+            Authenticator.Type.TOTP,
+            Authenticator.Type.RECOVERY_CODES,
+            Authenticator.Type.WEBAUTHN,
+            Authenticator.Type.WEBAUTHN,
+        ):
+            Authenticator.objects.create(user=user, type=kind, data={})
+        self.assertTrue(
+            self.client.get(f"{self.ENDPOINT}{user.pk}/").data["is_webauthn_enabled"],
+        )
+        regular_user = UserFactory()
+        grant_all_global(regular_user)
+        self.client.force_authenticate(user=regular_user)
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(factors.count(), 4)
+
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_200_OK)
+        self.assertCountEqual(
+            factors.values_list("type", flat=True),
+            [Authenticator.Type.TOTP, Authenticator.Type.RECOVERY_CODES],
+        )
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_404_NOT_FOUND)
+        factors.filter(type=Authenticator.Type.TOTP).delete()
+        Authenticator.objects.create(
+            user=user,
+            type=Authenticator.Type.WEBAUTHN,
+            data={},
+        )
+        self.assertEqual(self.client.post(url).status_code, status.HTTP_200_OK)
+        self.assertFalse(factors.exists())
+
+    def test_superuser_cannot_skip_own_key_reauthentication(self) -> None:
+        key = Authenticator.objects.create(
+            user=self.user,
+            type=Authenticator.Type.WEBAUTHN,
+            data={},
+        )
+        response = self.client.post(
+            f"{self.ENDPOINT}{self.user.pk}/deactivate_webauthn/",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Authenticator.objects.filter(pk=key.pk).exists())
+
     def test_deactivate_totp(self) -> None:
         """
         GIVEN:

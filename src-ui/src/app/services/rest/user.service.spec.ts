@@ -191,6 +191,14 @@ describe('Additional service tests for UserService', () => {
     )
   })
 
+  it('should reset security keys', () => {
+    subscription = service.deactivateWebauthn(user).subscribe()
+    const req = httpTestingController.expectOne(
+      `${environment.apiBaseUrl}${endpoint}/${user.id}/deactivate_webauthn/`
+    )
+    expect(req.request.method).toEqual('POST')
+  })
+
   it('should deactivate totp', () => {
     subscription = service.deactivateTotp(user).subscribe()
     const req = httpTestingController.expectOne(

@@ -38,4 +38,11 @@ export class UserService extends AbstractNameFilterService<User> {
       null
     )
   }
+
+  deactivateWebauthn(u: User): Observable<boolean> {
+    return this.http.post<boolean>(
+      this.getResourceUrl(u.id, 'deactivate_webauthn'),
+      null
+    )
+  }
 }

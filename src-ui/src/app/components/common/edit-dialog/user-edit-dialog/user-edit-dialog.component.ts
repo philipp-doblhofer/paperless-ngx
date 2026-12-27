@@ -52,6 +52,7 @@ export class UserEditDialogComponent
     { initialValue: undefined as Group[] }
   )
   readonly passwordIsSet = signal(false)
+  readonly securityKeysLoading = signal(false)
   readonly totpLoading = signal(false)
 
   constructor() {
@@ -123,6 +124,28 @@ export class UserEditDialogComponent
     return this.permissionsService.isSuperUser()
   }
 
+  resetSecurityKeys() {
+    this.securityKeysLoading.set(true)
+    this.userService
+      .deactivateWebauthn(this.object)
+      .pipe(first())
+      .subscribe({
+        next: () => {
+          this.securityKeysLoading.set(false)
+          this.object.is_webauthn_enabled = false
+          this.object.is_mfa_enabled = this.object.is_totp_enabled
+          this.toastService.showSuccess($localize`Security keys removed`)
+        },
+        error: (error) => {
+          this.securityKeysLoading.set(false)
+          this.toastService.showError(
+            $localize`Error removing security keys`,
+            error
+          )
+        },
+      })
+  }
+
   deactivateTotp() {
     this.totpLoading.set(true)
     ;(this.service as UserService)
@@ -133,7 +156,8 @@ export class UserEditDialogComponent
           this.totpLoading.set(false)
           if (result) {
             this.toastService.showSuccess($localize`Totp deactivated`)
-            this.object.is_mfa_enabled = false
+            this.object.is_totp_enabled = false
+            this.object.is_mfa_enabled = this.object.is_webauthn_enabled
           } else {
             this.toastService.showError($localize`Totp deactivation failed`)
           }

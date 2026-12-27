@@ -17,6 +17,7 @@ from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.contrib.staticfiles.storage import staticfiles_storage
+from django.db import transaction
 from django.db.models.functions import Lower
 from django.http import FileResponse
 from django.http import HttpResponseBadRequest
@@ -250,6 +251,31 @@ class UserViewSet(ModelViewSet[User]):
             return Response(data=True)
         else:
             return HttpResponseNotFound("TOTP not found")
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: OpenApiTypes.BOOL,
+            404: OpenApiTypes.STR,
+        },
+    )
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def deactivate_webauthn(self, request, pk=None):
+        user = self.get_object()
+        if not request.user.is_superuser or request.user == user:
+            return HttpResponseForbidden(
+                "Only a superuser can reset another user's security keys",
+            )
+        keys = Authenticator.objects.select_for_update().filter(
+            user=user,
+            type=Authenticator.Type.WEBAUTHN,
+        )
+        if not keys:
+            return HttpResponseNotFound("No security keys found")
+        for key in keys:
+            delete_and_cleanup(request, key)
+        return Response(data=True)
 
 
 class GroupViewSet(ModelViewSet[Group]):

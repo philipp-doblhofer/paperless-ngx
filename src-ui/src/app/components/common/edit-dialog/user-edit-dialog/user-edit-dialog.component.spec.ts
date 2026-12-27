@@ -143,7 +143,13 @@ describe('UserEditDialogComponent', () => {
   })
 
   it('should support deactivation of TOTP', () => {
-    component.object = { id: 99, username: 'user99' }
+    component.object = {
+      id: 99,
+      username: 'user99',
+      is_totp_enabled: true,
+      is_webauthn_enabled: true,
+      is_mfa_enabled: true,
+    }
     const deactivateSpy = jest.spyOn(
       component['service'] as UserService,
       'deactivateTotp'
@@ -164,6 +170,45 @@ describe('UserEditDialogComponent', () => {
     component.deactivateTotp()
     expect(deactivateSpy).toHaveBeenCalled()
     expect(toastInfoSpy).toHaveBeenCalled()
+    expect(component.object.is_totp_enabled).toBe(false)
+    expect(component.object.is_mfa_enabled).toBe(true)
+  })
+
+  it.each([
+    { superuser: false, id: 42, showTotp: false, showKeys: false },
+    { superuser: true, id: 99, showTotp: true, showKeys: false },
+    { superuser: true, id: 42, showTotp: true, showKeys: true },
+  ])(
+    'shows MFA controls for user $id with superuser=$superuser',
+    ({ superuser, id, showTotp, showKeys }) => {
+      jest.spyOn(permissionsService, 'isSuperUser').mockReturnValue(superuser)
+      component.object = {
+        id,
+        is_webauthn_enabled: true,
+        is_totp_enabled: true,
+      }
+      component.dialogMode.set(EditDialogMode.EDIT)
+      fixture.detectChanges()
+      const text = fixture.nativeElement.textContent
+      expect(text.includes('Remove all security keys')).toBe(showKeys)
+      expect(text.includes('Disable authenticator app')).toBe(showTotp)
+    }
+  )
+
+  it('allows superusers to reset another user’s keys while keeping TOTP', () => {
+    component.object = {
+      id: 42,
+      is_webauthn_enabled: true,
+      is_totp_enabled: true,
+    }
+    jest.spyOn(permissionsService, 'isSuperUser').mockReturnValue(true)
+    const reset = jest
+      .spyOn(TestBed.inject(UserService), 'deactivateWebauthn')
+      .mockReturnValue(of(true))
+    component.resetSecurityKeys()
+    expect(reset).toHaveBeenCalledWith(component.object)
+    expect(component.object.is_webauthn_enabled).toBe(false)
+    expect(component.object.is_mfa_enabled).toBe(true)
   })
 
   it('should check superuser status of current user', () => {

@@ -33,18 +33,32 @@
 
           <pngx-input-select i18n-title title="Groups" [items]="groups()" multiple="true" formControlName="groups"></pngx-input-select>
 
-          @if (object?.is_mfa_enabled && currentUserIsSuperUser) {
-            <label class="form-label" i18n>Two-factor Authentication</label>
-            <pngx-confirm-button
-              label="Disable Two-factor Authentication"
-              i18n-label
-              title="Disable Two-factor Authentication"
-              i18n-title
-              buttonClasses="btn-outline-danger btn-sm"
-              iconName="trash"
-              [disabled]="totpLoading()"
-              (confirm)="deactivateTotp()">
-            </pngx-confirm-button>
+          @if (currentUserIsSuperUser) {
+            @let showSecurityKeys = object?.is_webauthn_enabled && object.id !== settingsService.currentUser()?.id;
+            @if (object?.is_totp_enabled || showSecurityKeys) {
+              <label class="form-label d-block" i18n>Two-factor Authentication</label>
+              <div class="d-flex flex-wrap gap-2">
+                @if (showSecurityKeys) {
+                  <pngx-confirm-button label="Remove all security keys" i18n-label
+                    confirmMessage="Remove all passkeys and security keys for this user?" i18n-confirmMessage
+                    buttonClasses="btn-outline-danger btn-sm" iconName="trash"
+                    [disabled]="securityKeysLoading()" (confirm)="resetSecurityKeys()">
+                  </pngx-confirm-button>
+                }
+                @if (object?.is_totp_enabled) {
+                  <pngx-confirm-button
+                    label="Disable authenticator app"
+                    i18n-label
+                    title="Disable authenticator app"
+                    i18n-title
+                    buttonClasses="btn-outline-danger btn-sm"
+                    iconName="trash"
+                    [disabled]="totpLoading()"
+                    (confirm)="deactivateTotp()">
+                  </pngx-confirm-button>
+                }
+              </div>
+            }
           }
         </div>
         <div class="col">
